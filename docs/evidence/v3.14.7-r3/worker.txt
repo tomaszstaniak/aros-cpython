@@ -1,0 +1,3 @@
+worker-first socket           PASS  {'ok': True, 'addr': ('127.0.0.1', 57526)} alive=False
+
+SUMMARY 1/1 PASS

@@ -1,0 +1,13 @@
+wheel-test: start (target=/RAM/aros-py-wheeltest-1239770288)
+  ok   wheel present
+wheel-test: pip install -> /RAM/aros-py-wheeltest-1239770288
+Processing /Python/wheels/pyfiglet-1.0.4-py3-none-any.whl
+Installing collected packages: pyfiglet
+Successfully installed pyfiglet-1.0.4
+  ok   pip returned 0
+  ok   imported from target (/RAM/aros-py-wheeltest-1239770288/pyfiglet/__init__.py)
+  ok   version 1.0.4
+  ok   figlet_format produced 168 chars
+  ok   cleanup removed target
+
+SUMMARY 6 checks passed, 0 failed

@@ -1,0 +1,7 @@
+PASS 30 connections cleaned up          next free number 12 before, 12 after 30 connections (25.6 s)
+PASS recursion, main thread             Stack overflow (used 15593 kB) while getting the repr of an object; parser: MemoryError (38.0 s)
+PASS recursion, default thread          Stack overflow (used 15593 kB) while getting the repr of an object; parser: MemoryError (37.5 s)
+PASS recursion, 1 MB thread             Stack overflow (used 992 kB) while getting the repr of an object; parser: MemoryError (1.6 s)
+PASS recursion, 8 MB thread             Stack overflow (used 8160 kB) while getting the repr of an object; parser: MemoryError (11.4 s)
+PASS 1 MB thread again                  Stack overflow (used 992 kB) while getting the repr of an object; parser: MemoryError (1.6 s)
+INFO SUMMARY                            6 passed, 0 failed

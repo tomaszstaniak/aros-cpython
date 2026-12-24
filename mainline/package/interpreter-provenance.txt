@@ -1,0 +1,16 @@
+# Interpreter provenance - CPython 3.14.7 for mainline AROS x86_64 (ABIv1).
+# key=value lines are read by mainline/scripts/build-package.sh, which with
+# RELEASE=1 refuses a binary whose SHA-256 differs from interpreter_sha256.
+interpreter_sha256=07aff77f4db3a1935b154bd9be93da276745d90746db8e17b3b7a5bddeff5a41
+revision=3
+python_version=3.14.7
+build_stamp=main, Dec 24 2026, 00:00:00
+build=mainline/scripts of this repository; SOURCE_DATE_EPOCH=1798070400 fixes the build time, so a rebuild with the same compiler and SDK gives the same file
+compiler=GCC 10.5.0 (x86_64-aros-gcc of mainline AROS), --sysroot set to the SDK below
+platform=sys.platform aros; sysconfig platform aros_abiv1-x86_64
+aros_sdk=Developer directory of the official mainline nightly 20261214, pc-x86_64
+cpython=Python-3.14.7.tar.xz plus mainline/patches/cpython 0001-0016
+openssl=4.0.1 plus mainline/patches/openssl-4.0.1-abiv1.diff
+sqlite=3.53.4 plus mainline/patches/sqlite-3.53.4-abiv1.diff
+liblzma=xz 5.8.3, unmodified
+sources=SHA-256 of every source archive: mainline/sources.txt

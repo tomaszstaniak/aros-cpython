@@ -1,0 +1,2 @@
+; Python finds its library (/Python/lib) through this assign.
+Assign Python: SYS:Python

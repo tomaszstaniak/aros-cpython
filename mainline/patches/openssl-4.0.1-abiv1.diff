@@ -1,0 +1,163 @@
+diff --git a/Configurations/15-aros-v1.conf b/Configurations/15-aros-v1.conf
+new file mode 100644
+index 0000000..54c9c9a
+--- /dev/null
++++ b/Configurations/15-aros-v1.conf
+@@ -0,0 +1,18 @@
++## Mainline AROS (ABIv1) on x86_64, static libraries only.
++## CC, CFLAGS, AR and RANLIB come from the environment of the build script.
++my %targets = (
++    "aros-v1-x86_64" => {
++        inherit_from     => [ "BASE_unix" ],
++        sys_id           => "AROS",
++        CC               => "$ENV{'CC'}",
++        CFLAGS           => "$ENV{'AROS_CFLAGS'}",
++        cflags           => add("-DNO_FORK -DOPENSSL_NO_SECURE_MEMORY -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200112L -D__BSD_VISIBLE=1"),
++        ARFLAGS          => "qc",
++        RANLIB           => "$ENV{'RANLIB'}",
++        ex_libs          => "-lnet -lpthread",
++        bn_ops           => "SIXTY_FOUR_BIT_LONG",
++        perlasm_scheme   => "elf",
++        thread_scheme    => "pthreads",
++        perl_platform    => 'Unix',
++    },
++);
+diff --git a/crypto/bio/bio_addr.c b/crypto/bio/bio_addr.c
+index a53ec70..0172938 100644
+--- a/crypto/bio/bio_addr.c
++++ b/crypto/bio/bio_addr.c
+@@ -233,7 +233,7 @@ static int addr_strings(const BIO_ADDR *ap, int numeric,
+         return 0;
+ 
+     if (1) {
+-#ifdef AI_PASSIVE
++#if defined(AI_PASSIVE) && !defined(OPENSSL_SYS_AROS)
+         int ret = 0;
+         char host[NI_MAXHOST] = "", serv[NI_MAXSERV] = "";
+         int flags = 0;
+@@ -455,7 +455,7 @@ void BIO_ADDRINFO_free(BIO_ADDRINFO *bai)
+     if (bai == NULL)
+         return;
+ 
+-#ifdef AI_PASSIVE
++#if defined(AI_PASSIVE) && !defined(OPENSSL_SYS_AROS)
+ #ifndef OPENSSL_NO_UNIX_SOCK
+ #define _cond bai->bai_family != AF_UNIX
+ #else
+@@ -713,7 +713,7 @@ int BIO_lookup_ex(const char *host, const char *service, int lookup_type,
+         return 0;
+ 
+     if (1) {
+-#ifdef AI_PASSIVE
++#if defined(AI_PASSIVE) && !defined(OPENSSL_SYS_AROS)
+         int gai_ret = 0, old_ret = 0;
+         struct addrinfo hints;
+ 
+diff --git a/crypto/bio/bio_local.h b/crypto/bio/bio_local.h
+index 60fb944..ee9d52a 100644
+--- a/crypto/bio/bio_local.h
++++ b/crypto/bio/bio_local.h
+@@ -34,7 +34,7 @@
+ #error openssl/bio.h included before bio_local.h
+ #endif
+ 
+-#ifdef AI_PASSIVE
++#if defined(AI_PASSIVE) && !defined(OPENSSL_SYS_AROS)
+ 
+ /*
+  * There's a bug in VMS C header file netdb.h, where struct addrinfo
+diff --git a/crypto/bio/bss_dgram.c b/crypto/bio/bss_dgram.c
+index 0a1479e..4fac867 100644
+--- a/crypto/bio/bss_dgram.c
++++ b/crypto/bio/bss_dgram.c
+@@ -64,6 +64,13 @@
+ #undef NO_RECVMSG
+ #define NO_RECVMSG
+ #endif
++#if defined(OPENSSL_SYS_AROS)
++/* no sendmmsg()/recvmmsg(), and struct iovec is not defined */
++#undef NO_RECVMMSG
++#define NO_RECVMMSG
++#undef NO_RECVMSG
++#define NO_RECVMSG
++#endif
+ #if (defined(__ANDROID_API__) && __ANDROID_API__ < 21)
+ #undef NO_RECVMMSG
+ #define NO_RECVMMSG
+diff --git a/include/internal/rio_notifier.h b/include/internal/rio_notifier.h
+index 794fccf..5cc9b3d 100644
+--- a/include/internal/rio_notifier.h
++++ b/include/internal/rio_notifier.h
+@@ -26,7 +26,7 @@
+ #if !defined(RIO_NOTIFIER_METHOD)
+ #if defined(OPENSSL_SYS_WINDOWS)
+ #define RIO_NOTIFIER_METHOD RIO_NOTIFIER_METHOD_SOCKET
+-#elif defined(OPENSSL_SYS_UNIX)
++#elif defined(OPENSSL_SYS_UNIX) && !defined(OPENSSL_SYS_AROS)
+ #define RIO_NOTIFIER_METHOD RIO_NOTIFIER_METHOD_SOCKETPAIR
+ #else
+ #define RIO_NOTIFIER_METHOD RIO_NOTIFIER_METHOD_SOCKET
+diff --git a/include/internal/sockets.h b/include/internal/sockets.h
+index c5f2978..0290573 100644
+--- a/include/internal/sockets.h
++++ b/include/internal/sockets.h
+@@ -118,7 +118,7 @@ typedef size_t socklen_t; /* Currently appears to be missing on VMS */
+ #endif
+ 
+ #ifdef OPENSSL_SYS_UNIX
+-#ifndef OPENSSL_SYS_TANDEM
++#if !defined(OPENSSL_SYS_TANDEM) && !defined(OPENSSL_SYS_AROS)
+ #include <poll.h>
+ #endif
+ #include <errno.h>
+diff --git a/providers/implementations/rands/seeding/rand_unix.c b/providers/implementations/rands/seeding/rand_unix.c
+index 1af996b..19176ba 100644
+--- a/providers/implementations/rands/seeding/rand_unix.c
++++ b/providers/implementations/rands/seeding/rand_unix.c
+@@ -325,12 +325,38 @@ static ssize_t sysctl_random(char *buf, size_t buflen)
+ #endif
+ #endif
+ 
++#if defined(OPENSSL_SYS_AROS)
++/*
++ * posixc.library has getentropy(), at most 256 bytes a call. The generic code
++ * below refers to it as a weak symbol, which does not pull the stub out of the
++ * static link library, so it is called here directly.
++ */
++int getentropy(void *buffer, size_t length);
++
++static ssize_t aros_getentropy(void *buf, size_t buflen)
++{
++    size_t done = 0;
++
++    while (done < buflen) {
++        size_t n = buflen - done > 256 ? 256 : buflen - done;
++
++        if (getentropy((char *)buf + done, n) != 0)
++            return -1;
++        done += n;
++    }
++    return (ssize_t)done;
++}
++#endif
++
+ /*
+  * syscall_random(): Try to get random data using a system call
+  * returns the number of bytes returned in buf, or < 0 on error.
+  */
+ static ssize_t syscall_random(void *buf, size_t buflen)
+ {
++#if defined(OPENSSL_SYS_AROS)
++    return aros_getentropy(buf, buflen);
++#else
+     /*
+      * Note: 'buflen' equals the size of the buffer which is used by the
+      * get_entropy() callback of the RAND_DRBG. It is roughly bounded by
+@@ -404,6 +430,7 @@ static ssize_t syscall_random(void *buf, size_t buflen)
+     errno = ENOSYS;
+     return -1;
+ #endif
++#endif /* OPENSSL_SYS_AROS */
+ }
+ #endif /* defined(OPENSSL_RAND_SEED_GETRANDOM) */
+ 

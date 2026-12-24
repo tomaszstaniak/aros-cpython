@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:58:46 +0100
+Subject: [PATCH] aros: ask the startup code for a 16 MB stack
+
+The default Shell stack is too small for the parser. The mainline startup
+code (AROS pull request 2150) reads __stack and runs main() on a stack of
+that size, so python needs no script that calls Stack first. A script as the
+python command also lost its output redirection: "python x.py >file" left an
+empty file and printed to the console.
+---
+ Programs/python.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Programs/python.c b/Programs/python.c
+index 66a9d24..c9f9059 100644
+--- a/Programs/python.c
++++ b/Programs/python.c
+@@ -19,6 +19,10 @@ wmain(int argc, wchar_t **argv)
+    interpreter leaves in it. */
+ static APTR aros_saved_windowptr;
+ 
++/* The startup code runs the program on a stack of at least this size. A Shell
++   gives far less than the parser needs. */
++ULONG __stack = 16000000;
++
+ static void
+ aros_restore_windowptr(void)
+ {
+-- 
+2.54.0 (Apple Git-157)
+

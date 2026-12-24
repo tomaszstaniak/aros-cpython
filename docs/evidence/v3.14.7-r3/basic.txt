@@ -1,0 +1,10 @@
+3.14.7 (main, Dec 24 2026, 00:00:00) [GCC 10.5.0] aros_abiv1-x86_64 tty=False
+PASS files            
+PASS sqlite3          3.53.4 (400, 'wiersz 499')
+PASS sqlite3 threads  [300, 'ok', 300, 'ok', 600, 'ok'] {0: 'ok', 1: 'ok'} threadsafety=3
+PASS codecs           zlib gzip bz2 lzma zipfile tar.xz
+PASS digests          OpenSSL 4.0.1 9 Jun 2026
+PASS time             sleep(0.5) took 0.50 s, tm_zone '', clock step 1e-06
+PASS os.system        
+PASS imports          175 imported, not available: ctypes curses mmap msvcrt nt pty readline resource syslog termios tkinter tty winreg winsound
+SUMMARY 0 failed

@@ -1,0 +1,68 @@
+# Answers configure cannot find out when cross-compiling for mainline AROS
+# (ABIv1). Checked against the Developer tree of the nightly of 2026-12-14.
+ac_cv_file__dev_ptmx=no          # no /dev
+ac_cv_file__dev_ptc=no
+ac_cv_buggy_getaddrinfo=no       # bsdsocket's getaddrinfo is fine; the test needs to run
+ac_cv_func_fork=no               # posixc has vfork+execve, not fork
+ac_cv_func_forkpty=no
+ac_cv_func_openpty=no
+ac_cv_func_dlopen=no             # dlopen/dlsym are commented out in posixc.conf
+ac_cv_func_mmap=no               # no sys/mman.h
+ac_cv_header_sys_mman_h=no
+ac_cv_header_dlfcn_h=no
+ac_cv_header_poll_h=no           # no poll.h in the SDK
+ac_cv_func_poll=no
+ac_cv_little_endian_double=yes
+ac_cv_big_endian_double=no
+ac_cv_mixed_endian_double=no
+ac_cv_aligned_required=no
+ac_cv_wchar_t_signed=yes
+ac_cv_have_long_long_format=yes
+ac_cv_have_size_t_format=yes
+ac_cv_enable_implicit_function_declaration_error=no
+py_cv_module_resource=n/a        # sys/resource.h exists but has no RLIM_NLIMITS
+py_cv_module__multiprocessing=n/a  # no fork; and AROS sem_open() has a different signature
+py_cv_module__ctypes=n/a         # needs dlopen, and configure picks up the host's libffi headers
+py_cv_module__posixshmem=n/a
+# Symbols the link libraries do not provide.
+ac_cv_func_getpagesize=no
+ac_cv_func_inet_pton=no
+ac_cv_func_inet_ntop=no
+ac_cv_func_pause=no
+ac_cv_func_pthread_getattr_np=no   # ceval's stack-limit probe also needs pthread_attr_getguardsize
+ac_cv_header_libintl_h=no          # libintl.h is in the SDK, no libintl to link
+py_cv_module__posixsubprocess=n/a  # calls fork(); there is only vfork()
+py_cv_module__remote_debugging=n/a # ptrace-style process inspection
+py_cv_module_syslog=n/a
+py_cv_module_termios=n/a
+py_cv_module__zstd=n/a             # needs the ZDICT_* half of libzstd
+# The bsdsocket.library calls are macros from <proto/socket.h>, not link
+# symbols, so configure's link tests cannot see them; without these CPython
+# builds its _socket with stub_socket() and every socket() fails ENOTSUP.
+# Each of these exists in defines/bsdsocket.h of the SDK.
+ac_cv_func_socket=yes
+ac_cv_func_bind=yes
+ac_cv_func_connect=yes
+ac_cv_func_listen=yes
+ac_cv_func_accept=yes
+ac_cv_func_getsockname=yes
+ac_cv_func_getpeername=yes
+ac_cv_func_gethostname=yes
+ac_cv_func_getaddrinfo=yes
+ac_cv_func_getnameinfo=yes
+ac_cv_func_sendto=yes
+ac_cv_func_recvfrom=yes
+ac_cv_func_shutdown=yes
+ac_cv_func_setsockopt=yes
+ac_cv_func_getsockopt=yes
+ac_cv_func_inet_aton=yes
+ac_cv_func_sendmsg=yes
+ac_cv_func_recvmsg=yes
+# struct stat has st_flags, but nothing in posixc sets it: it holds whatever
+# was in memory. The standard library acts on it (shutil.move() refuses a
+# directory that looks immutable), so os.stat() goes without it.
+ac_cv_member_struct_stat_st_flags=no
+# fdopendir() works, but the directory-descriptor variant of shutil.rmtree()
+# that HAVE_FDOPENDIR selects fails with an OSError on AROS. Without it
+# rmtree() works by path.
+ac_cv_func_fdopendir=no

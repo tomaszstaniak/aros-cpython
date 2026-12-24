@@ -1,0 +1,31 @@
+#!/bin/sh
+# pkg-config for the mainline cross build. It knows openssl, liblzma and
+# sqlite3 and answers with full paths to the builds in $DEPS. Every other query fails, so
+# nothing from the host reaches the link.
+pkg=; mode=
+for a do
+    case $a in
+        --version) echo 0.29.2; exit 0 ;;
+        --atleast-pkgconfig-version*) exit 0 ;;
+        --exists|--print-errors|--short-errors|--errors-to-stdout) ;;
+        --modversion) mode=version ;;
+        --cflags|--cflags-only-I) mode=cflags ;;
+        --libs-only-L|--libs-only-other) mode=none ;;
+        --libs|--libs-only-l) mode=libs ;;
+        --*) ;;
+        *) pkg=${pkg:-$a} ;;
+    esac
+done
+case $pkg in
+    openssl|openssl\ *) version=4.0.1
+        libs="$DEPS/lib/libssl.a $DEPS/lib/libcrypto.a -lnet -lpthread" ;;
+    liblzma|liblzma\ *) version=5.8.3; libs="$DEPS/lib/liblzma.a" ;;
+    sqlite3|sqlite3\ *) version=3.53.4; libs="$DEPS/lib/libsqlite3.a -lpthread -lm" ;;
+    *) exit 1 ;;
+esac
+case $mode in
+    version) echo $version ;;
+    cflags) echo "-I$DEPS/include" ;;
+    libs) echo "$libs" ;;
+esac
+exit 0

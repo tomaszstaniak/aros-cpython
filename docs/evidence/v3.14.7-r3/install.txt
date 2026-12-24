@@ -1,0 +1,9 @@
+interpreter                    PASS  3.14.7 (main, Dec 24 2026, 00:00:00)
+files + JSON                   PASS  round-trip ok
+zlib (system z1.library)       PASS  z1.library present, ZLIB_VERSION=1.3.1
+HTTPS (cert+hostname)          PASS  status=200 len=577 verify+hostname=on
+single-thread HTTP: starting (bounded, raw loopback client)
+single-thread HTTP x3          PASS  served=3 client_ok=3 bodies=[b'ok', b'ok', b'ok']
+worker socket error -> ENOTCONN PASS  worker=('OSError', 57, 'Socket is not connected') closed=True alive=False
+
+SUMMARY 6/6 PASS

@@ -1,0 +1,320 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:22:13 +0100
+Subject: [PATCH] aros: sockets and select() with one bsdsocket base per thread
+
+bsdsocket.library gives each task its own library base and refuses calls
+through another task's base. The link library opens one base, for the main
+task. aros_socketbase.h opens a base for every other thread on its first
+socket call and closes it when the thread ends; _socket and select share
+that state. select() goes through WaitSelect(), because posixc's select()
+does not wait on sockets. inet_pton() and inet_ntop() (IPv4) are supplied,
+as the link library has neither. SOCK_CLOEXEC and SOCK_NONBLOCK are not
+used: the stack's socket() rejects them. A wildcard bind lookup asks for
+IPv4. strerror() is replaced because libnet's version calls through the main
+task's base and returned an invalid pointer in worker threads.
+---
+ Modules/aros_socketbase.h | 174 ++++++++++++++++++++++++++++++++++++++
+ Modules/selectmodule.c    |  11 +++
+ Modules/socketmodule.c    |  61 +++++++++++++
+ 3 files changed, 246 insertions(+)
+ create mode 100644 Modules/aros_socketbase.h
+
+diff --git a/Modules/aros_socketbase.h b/Modules/aros_socketbase.h
+new file mode 100644
+index 0000000..b2e75ab
+--- /dev/null
++++ b/Modules/aros_socketbase.h
+@@ -0,0 +1,174 @@
++/* One bsdsocket.library base per task, shared across the socket and select
++   modules. bsdsocket hands out a base per opening task and rejects calls made
++   through another task's base (CHECK_TASK returns -1 without errno). The link
++   library opens the process base on the main task; a pthread needs its own.
++
++   The state here MUST be shared between _socket and select: if each module
++   kept its own static key and its own idea of "the main task", the first
++   module to be called in a worker thread would record that worker as main and
++   hand back the global (main-task) base, and a later cross-module call from
++   that thread would fail CHECK_TASK. So exactly one translation unit defines
++   the state (the one that sets AROS_SB_IMPL); the other gets externs. */
++#ifndef AROS_SOCKETBASE_H
++#define AROS_SOCKETBASE_H
++#ifndef asm
++#  define asm __asm__   /* -std=c11 has no asm keyword; AROS inlines use it */
++#endif
++#include <errno.h>
++#include <pthread.h>
++#include <proto/exec.h>
++#include <bsdsocket/socketbasetags.h>
++#include "Python.h"
++
++extern struct Library *SocketBase;   /* the link library's, main task's base */
++struct Library *aros_thread_socketbase(void);
++PyObject *aros_sb_info(PyObject *self, PyObject *args);
++PyObject *aros_sb_release(PyObject *self, PyObject *args);
++PyObject *aros_sb_obtain(PyObject *self, PyObject *args);
++
++#ifdef AROS_SB_IMPL
++static pthread_key_t aros_sb_key;
++static int aros_sb_key_made;
++static struct Task *aros_sb_main_task;
++static struct SignalSemaphore aros_sb_sem;
++
++static void aros_sb_close(void *base)
++{
++    /* pthread exit: give the thread's base back to bsdsocket. */
++    if (base && base != (void *)SocketBase)
++        CloseLibrary((struct Library *)base);
++}
++
++/* Capture the process main task at startup, BEFORE any pthread exists. The
++   link library opened the global SocketBase on this task, so this is the task
++   that may use SocketBase directly; every other task needs its own base. Doing
++   this lazily on the first socketbase call was wrong: if a worker thread was
++   the first to use a socket, it recorded ITSELF as main and was handed the
++   main-owned base, so its next call failed CHECK_TASK with OSError(0). */
++__attribute__((constructor))
++static void aros_sb_capture_main(void)
++{
++    aros_sb_main_task = FindTask(NULL);
++}
++
++struct Library *aros_thread_socketbase(void)
++{
++    struct Task *me = FindTask(NULL);
++    struct Library *b;
++
++    if (!aros_sb_key_made) {
++        InitSemaphore(&aros_sb_sem);
++        pthread_key_create(&aros_sb_key, aros_sb_close);
++        if (aros_sb_main_task == NULL)
++            aros_sb_main_task = me;   /* fallback if the constructor never ran */
++        aros_sb_key_made = 1;
++    }
++    if (me == aros_sb_main_task)
++        return SocketBase;
++
++    b = pthread_getspecific(aros_sb_key);
++    if (b == NULL) {
++        b = OpenLibrary("bsdsocket.library", 4);
++        if (b != NULL) {
++            struct Library *SocketBase = b;   /* errno for this base */
++            SocketBaseTags(SBTM_SETVAL(SBTC_ERRNOPTR(sizeof(errno))), &errno,
++                           TAG_END);
++            pthread_setspecific(aros_sb_key, b);
++        }
++    }
++    return b;
++}
++
++PyObject *aros_sb_info(PyObject *self, PyObject *args)
++{
++    (void)self; (void)args;
++    unsigned long long base = (unsigned long long)(uintptr_t) aros_thread_socketbase();
++    unsigned long long task = (unsigned long long)(uintptr_t) FindTask(NULL);
++    return Py_BuildValue("(KK)", base, task);
++}
++
++#ifndef UNIQUE_ID
++#define UNIQUE_ID (-1)
++#endif
++/* Cross-task socket handoff. bsdsocket fds are base-local, so a socket used in
++   another task must be Released by its owner (on the owner's base) and Obtained
++   by the receiver (on the receiver's base). Both run through SocketBase, i.e.
++   the caller's per-task base, so _aros_release MUST be called on the owning
++   thread and _aros_obtain on the receiving thread. */
++PyObject *aros_sb_release(PyObject *self, PyObject *args)
++{
++    long fd, id;
++    int err = 0;
++    struct Library *base;
++    (void)self;
++    if (!PyArg_ParseTuple(args, "l", &fd)) return NULL;
++    /* This function is compiled ABOVE the `#define SocketBase ...` below, so
++       the ReleaseSocket() macro would otherwise pick up the extern global
++       (main-task) base. Shadow the token with the caller's per-task base, the
++       same trick aros_thread_socketbase() uses when opening a thread base. */
++    base = aros_thread_socketbase();
++    if (base == NULL) { errno = ENOMEM; return PyErr_SetFromErrno(PyExc_OSError); }
++    Py_BEGIN_ALLOW_THREADS
++    {
++        struct Library *SocketBase = base;
++        id = ReleaseSocket(fd, UNIQUE_ID);
++        err = errno;              /* capture before END_ALLOW_THREADS clobbers it */
++    }
++    Py_END_ALLOW_THREADS
++    if (id < 0) { errno = err; return PyErr_SetFromErrno(PyExc_OSError); }
++    return PyLong_FromLong(id);
++}
++PyObject *aros_sb_obtain(PyObject *self, PyObject *args)
++{
++    long id, dom, typ, proto, fd;
++    int err = 0;
++    struct Library *base;
++    (void)self;
++    if (!PyArg_ParseTuple(args, "llll", &id, &dom, &typ, &proto)) return NULL;
++    /* Must run on the RECEIVING thread and through that thread's own base. */
++    base = aros_thread_socketbase();
++    if (base == NULL) { errno = ENOMEM; return PyErr_SetFromErrno(PyExc_OSError); }
++    Py_BEGIN_ALLOW_THREADS
++    {
++        struct Library *SocketBase = base;
++        fd = ObtainSocket(id, dom, typ, proto);
++        err = errno;              /* keep the real errno, do not force EINVAL */
++    }
++    Py_END_ALLOW_THREADS
++    if (fd < 0) { errno = err; return PyErr_SetFromErrno(PyExc_OSError); }
++    return PyLong_FromLong(fd);
++}
++
++/* Thread-safe strerror() override.
++
++   CPython links -lnet, whose net.lib strerror() fetches the error string via
++   SocketBaseTagList(SBTC_ERRNOSTRPTR) on the GLOBAL (main-task) SocketBase. In
++   a worker task that call fails CHECK_TASK and net.lib leaves the tag's value
++   as the INPUT error code, so strerror() returns (char *)error -- a garbage
++   pointer that strlen() then faults on (this is what crashed every worker error
++   path: getpeername, the ThreadingHTTPServer handler, etc.). Defining strerror
++   here as a strong symbol means net.lib's strerror.o is never pulled from the
++   archive; we use the caller's own per-task base so it works in any thread and
++   never returns a non-string pointer. */
++char *strerror(int error)
++{
++    struct Library *base = aros_thread_socketbase();
++    if (base != NULL) {
++        struct Library *SocketBase = base;   /* per-task base for the macro */
++        IPTR tl[3];
++        tl[0] = SBTM_GETVAL(SBTC_ERRNOSTRPTR);
++        tl[1] = (IPTR)error;
++        tl[2] = TAG_END;
++        SocketBaseTagList((struct TagItem *)tl);
++        /* net.lib leaves tl[1] == error when the lookup did not run; guard it
++           so we never hand back the error code as a pointer. */
++        if (tl[1] != (IPTR)error && tl[1] != 0)
++            return (char *)tl[1];
++    }
++    return (char *)"Unknown error";
++}
++
++#endif /* AROS_SB_IMPL */
++
++#define SocketBase (aros_thread_socketbase())
++#endif /* AROS_SOCKETBASE_H */
+diff --git a/Modules/selectmodule.c b/Modules/selectmodule.c
+index 42bf115..c0392dd 100644
+--- a/Modules/selectmodule.c
++++ b/Modules/selectmodule.c
+@@ -13,6 +13,14 @@
+ #endif
+ 
+ #include "Python.h"
++#ifdef __AROS__
++/* select.select() on AROS: posixc's select() cannot wait on socket
++   descriptors, so route it to bsdsocket's WaitSelect(). Only sockets can
++   be selected on this way; that is what socketserver and asyncio need. */
++#  include <netdb.h>
++#  include "aros_socketbase.h"
++#  define select(n, r, w, e, t) WaitSelect((n), (r), (w), (e), (t), NULL)
++#endif
+ #include "pycore_fileutils.h"     // _Py_set_inheritable()
+ #include "pycore_time.h"          // _PyTime_FromSecondsObject()
+ 
+@@ -2573,6 +2581,9 @@ static PyType_Spec kqueue_queue_Type_spec = {
+ 
+ 
+ static PyMethodDef select_methods[] = {
++#ifdef __AROS__
++    {"_aros_sb_info", aros_sb_info, METH_NOARGS, NULL},
++#endif
+     SELECT_SELECT_METHODDEF
+     SELECT_POLL_METHODDEF
+     SELECT_DEVPOLL_METHODDEF
+diff --git a/Modules/socketmodule.c b/Modules/socketmodule.c
+index f297a5f..22fa15c 100644
+--- a/Modules/socketmodule.c
++++ b/Modules/socketmodule.c
+@@ -263,6 +263,54 @@ shutdown(how) -- shut down traffic in one or both directions\n\
+ #define PySocket_BUILDING_SOCKET
+ #include "socketmodule.h"
+ 
++#if defined(__AROS__) && !defined(HAVE_INET_PTON)
++/* bsdsocket.library's link stubs carry neither inet_pton() nor inet_ntop(),
++   and this module uses inet_ntop() unconditionally. IPv4 only, which is what
++   the stack offers here; AF_INET6 answers as an unsupported family. */
++#include <errno.h>
++static int
++inet_pton(int af, const char *src, void *dst)
++{
++    if (af != AF_INET) { errno = EAFNOSUPPORT; return -1; }
++    unsigned int a, b, c, d; char tail;
++    if (sscanf(src, "%3u.%3u.%3u.%3u%c", &a, &b, &c, &d, &tail) != 4 ||
++        a > 255 || b > 255 || c > 255 || d > 255)
++        return 0;
++    unsigned char *p = dst;
++    p[0] = a; p[1] = b; p[2] = c; p[3] = d;
++    return 1;
++}
++static const char *
++inet_ntop(int af, const void *src, char *dst, socklen_t size)
++{
++    if (af != AF_INET) { errno = EAFNOSUPPORT; return NULL; }
++    const unsigned char *p = src;
++    if (snprintf(dst, size, "%u.%u.%u.%u", p[0], p[1], p[2], p[3]) >= (int)size) {
++        errno = ENOSPC; return NULL;
++    }
++    return dst;
++}
++#define HAVE_INET_PTON
++#endif
++
++#ifdef __AROS__
++/* The bsdsocket.library calls are macros; netdb.h is what pulls
++   <proto/socket.h> in with the resolver family (getaddrinfo, getnameinfo,
++   inet_aton) enabled, and nothing else in this file includes it. */
++#  include <netdb.h>
++#  define AROS_SB_IMPL
++#  include "aros_socketbase.h"
++/* posixc's select() knows nothing about socket descriptors; bsdsocket's
++   WaitSelect() does, and this module only ever selects on its own socket. */
++#  define select(n, r, w, e, t) WaitSelect((n), (r), (w), (e), (t), NULL)
++/* sys/socket.h advertises SOCK_CLOEXEC and SOCK_NONBLOCK, but AROSTCP's
++   socket() does not mask them and rejects the type, and not with EINVAL,
++   so the retry below never happens. There is no exec inheritance to guard
++   against on AROS anyway. */
++#  undef SOCK_CLOEXEC
++#  undef SOCK_NONBLOCK
++#endif
++
+ /* Addressing includes */
+ 
+ #ifndef MS_WINDOWS
+@@ -6988,6 +7036,14 @@ socket_getaddrinfo(PyObject *self, PyObject *args, PyObject* kwargs)
+     hints.ai_socktype = socktype;
+     hints.ai_protocol = protocol;
+     hints.ai_flags = flags;
++#ifdef __AROS__
++    /* AROSTCP has IPv6 compiled in and lists AF_INET6 first, but a QEMU
++       guest has no IPv6 route. A wildcard bind lookup (NULL host,
++       AF_UNSPEC) then fails outright; ask for IPv4 in just that case. A
++       real hostname lookup keeps AF_UNSPEC so IPv4 hosts still resolve. */
++    if (hptr == NULL && family == AF_UNSPEC)
++        hints.ai_family = AF_INET;
++#endif
+     Py_BEGIN_ALLOW_THREADS
+     error = getaddrinfo(hptr, pptr, &hints, &res0);
+     Py_END_ALLOW_THREADS
+@@ -7402,6 +7458,11 @@ range of values.");
+ /* List of functions exported by this module. */
+ 
+ static PyMethodDef socket_methods[] = {
++#ifdef __AROS__
++    {"_aros_sb_info", aros_sb_info, METH_NOARGS, NULL},
++    {"_aros_release", aros_sb_release, METH_VARARGS, NULL},
++    {"_aros_obtain", aros_sb_obtain, METH_VARARGS, NULL},
++#endif
+ #ifdef HAVE_GETADDRINFO
+     {"gethostbyname",           socket_gethostbyname,
+      METH_VARARGS, gethostbyname_doc},
+-- 
+2.54.0 (Apple Git-157)
+

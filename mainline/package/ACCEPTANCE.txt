@@ -1,0 +1,37 @@
+Test results - CPython 3.14.7 r3 for mainline AROS x86_64 (ABIv1)
+=================================================================
+
+Interpreter: see interpreter-provenance.txt. Tested on 2026-12-24 on the
+mainline nightly of 2026-12-14 in QEMU (pc-x86_64, one processor, 2 GB).
+Installed as in README.txt, then restarted. All 1087 installed files matched
+their checksums.
+
+PASS  basic-test.py      files, SQLite (also from two threads at once), zlib,
+                         gzip, bz2, lzma, zip, tar, digests, time, os.system;
+                         175 standard modules import
+PASS  install-test.py    6 of 6: HTTPS with certificate and host name checks,
+                         HTTP server
+PASS  wheel-test.py      pip installs a pure-Python wheel
+PASS  workerfirst-test.py  first socket opened in a worker thread
+PASS  platform-test.py   26 of 26:
+        descriptors      files and sockets never share a number; numbers are
+                         reused correctly after close
+        select           sockets; a file gives EBADF
+        threads          own sockets in a worker; a socket handed over with
+                         _socket._aros_release and _aros_obtain; asyncio
+                         server with four clients; 100 socket threads
+        TLS              four connections at once, with separate contexts and
+                         with one; wrong host, expired, self-signed and
+                         unknown-root certificates refused; no descriptor lost
+                         after 30 connections
+        stack            deep recursion ends with a Python exception in the
+                         main thread and in 1, 8 and 16 MB threads
+PASS  24 starts and exits in one Shell, a third with sys.exit() and a third
+      with an uncaught exception; free memory fell by 11 kB in total
+PASS  the exit code reaches the Shell ($RC)
+
+Confirmed limits: Ctrl-C does not stop a script; ThreadingHTTPServer does not
+serve requests.
+
+Not tested: CPython's own test suite (Lib/test), long runs under load, SMP
+builds, real hardware.

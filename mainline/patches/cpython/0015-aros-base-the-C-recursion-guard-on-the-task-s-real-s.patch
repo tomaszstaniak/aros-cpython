@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:22:13 +0100
+Subject: [PATCH] aros: base the C recursion guard on the task's real stack
+
+hardware_stack_limits() has no AROS branch and assumed a 4 MB stack below
+the current stack pointer. Deep C recursion then ran past the real stack
+and corrupted memory instead of raising RecursionError. Take the bounds
+from the running task (tc_SPLower, tc_SPUpper).
+---
+ Python/ceval.c | 28 ++++++++++++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/Python/ceval.c b/Python/ceval.c
+index b3dab2e..19c8040 100644
+--- a/Python/ceval.c
++++ b/Python/ceval.c
+@@ -440,6 +440,17 @@ int pthread_attr_destroy(pthread_attr_t *a)
+ 
+ #endif
+ 
++#ifdef __AROS__
++/* The running task's stack bounds, for the C recursion guard. The inline
++   library calls in <proto/exec.h> use the asm keyword, which -std=c11 turns
++   off. */
++#  ifndef asm
++#    define asm __asm__
++#  endif
++#  include <exec/tasks.h>
++#  include <proto/exec.h>
++#endif
++
+ static void
+ hardware_stack_limits(uintptr_t *base, uintptr_t *top, uintptr_t sp)
+ {
+@@ -457,6 +468,23 @@ hardware_stack_limits(uintptr_t *base, uintptr_t *top, uintptr_t sp)
+     *top = (uintptr_t)stack_addr;
+     *base = ((uintptr_t)stack_addr) - stack_size;
+ #else
++#ifdef __AROS__
++    /* The generic guess below (base = sp - Py_C_STACK_SIZE) assumes a 4 MB
++       stack. An AROS stack has the size its Shell or pthread_create() caller
++       chose, so ask the task. The bounds count only when sp is inside them
++       (otherwise the task runs on a swapped stack) and they are large enough
++       for CPython; else the guess is used. */
++    {
++        struct Task *task = FindTask(NULL);
++        uintptr_t lo = (uintptr_t)task->tc_SPLower;
++        uintptr_t hi = (uintptr_t)task->tc_SPUpper;
++        if (lo != 0 && sp >= lo && sp <= hi && hi - lo >= _PyOS_MIN_STACK_SIZE) {
++            *base = lo;
++            *top = hi;
++            return;
++        }
++    }
++#endif /* __AROS__ */
+     /// XXX musl supports HAVE_PTHRED_GETATTR_NP, but the resulting stack size
+     /// (on alpine at least) is much smaller than expected and imposes undue limits
+     /// compared to the old stack size estimation.  (We assume musl is not glibc.)
+-- 
+2.54.0 (Apple Git-157)
+

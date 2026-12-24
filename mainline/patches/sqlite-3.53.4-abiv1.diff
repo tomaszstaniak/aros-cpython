@@ -1,0 +1,39 @@
+--- a/sqlite3.c	2026-12-24 02:27:04
++++ b/sqlite3.c	2026-12-24 02:27:04
+@@ -30624,6 +30624,13 @@
+ 
+ #include <pthread.h>
+ 
++#ifdef __AROS__
++/* <pthread.h> includes exec/types.h, whose GLOBAL macro (extern) replaces the
++** one defined above. */
++# undef GLOBAL
++# define GLOBAL(t,v) v
++#endif
++
+ /*
+ ** The sqlite3_mutex.id, sqlite3_mutex.nRef, and sqlite3_mutex.owner fields
+ ** are necessary under two conditions:  (1) Debug builds and (2) using
+@@ -47311,7 +47318,12 @@
+   ** tests repeatable.
+   */
+   memset(zBuf, 0, nBuf);
++#ifdef __AROS__
++  /* No /dev/urandom: the C library asks the system's entropy source. */
+   randomnessPid = osGetpid(0);
++  if( getentropy(zBuf, nBuf>256 ? 256 : (size_t)nBuf)==0 ) return nBuf>256 ? 256 : nBuf;
++#endif
++  randomnessPid = osGetpid(0);
+ #if !defined(SQLITE_TEST) && !defined(SQLITE_OMIT_RANDOMNESS)
+   {
+     int fd, got;
+@@ -48700,6 +48712,9 @@
+     UNIXVFS("unix",          autolockIoFinder ),
+ #elif OS_VXWORKS
+     UNIXVFS("unix",          vxworksIoFinder ),
++#elif defined(__AROS__)
++    /* fcntl() has no F_SETLK on AROS: lock with a directory beside the file. */
++    UNIXVFS("unix",          dotlockIoFinder ),
+ #else
+     UNIXVFS("unix",          posixIoFinder ),
+ #endif

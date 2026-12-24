@@ -1,4 +1,13 @@
-# CPython for AROS x86_64 ABIv11
+# CPython for AROS x86_64
+
+There are two builds of CPython 3.14.7 here, and each AROS needs its own:
+
+- **Mainline AROS (ABIv1)**, the system of the nightly builds: release
+  `v3.14.7-r3`, built from [mainline/](mainline/README.md). Sockets and TLS
+  work in every thread. Limits: [mainline/package/README.txt](mainline/package/README.txt).
+- **ABIv11 distributions**: release `v0.1.1`. The rest of this page is about it.
+
+## ABIv11
 
 CPython 3.14.7 cross-compiled for 64-bit AROS with the ABIv11 system
 interface (the ABIv11 releases of deadwood2/AROS and systems built on them).
@@ -90,7 +99,7 @@ python -m pip install /RAM/some-package-1.0.tar.gz
 - The network running before python starts: the interpreter opens
   `bsdsocket.library` at startup.
 
-It does not run on mainline AROS (ABIv1).
+It does not run on mainline AROS (ABIv1); use the mainline build there.
 
 ## Install
 
@@ -117,6 +126,7 @@ scripts/build-package.sh      # archives in work/dist
 
 | Path | Contents |
 |---|---|
+| `mainline/` | the complete build for mainline AROS (ABIv1) |
 | `patches/cpython/` | 23 patches on CPython 3.14.7, one change each, with the reason in the message |
 | `patches/*.diff` | OpenSSL 4.0.1, jitterentropy 3.7.0, and pip 26.2.1 (loading without `mmap`) |
 | `config/config.site` | answers for cross-configure, each with its reason |
