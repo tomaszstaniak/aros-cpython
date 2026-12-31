@@ -1,0 +1,16 @@
+0001-aros-AROS-host-platform-triplet-and-ABI-identifiers.patch
+0002-aros-32-bit-time_t-and-no-clock_getres.patch
+0003-aros-build-without-pause-and-O_NOFOLLOW.patch
+0004-aros-pickle-opcodes-FLOAT-LONG-and-GLOBAL.patch
+0005-aros-time-module-without-clock_getres.patch
+0006-aros-no-DOS-requesters-from-the-interpreter.patch
+0007-aros-set_inheritable-and-os.times.patch
+0008-aros-give-the-Shell-its-requester-window-back-on-exi.patch
+0009-aros-time.localtime-with-a-NULL-tm_zone.patch
+0010-aros-subprocess-importable-without-fork-and-exec.patch
+0011-aros-a-thread-ident-that-is-never-0.patch
+0012-aros-asyncio-without-an-SC_IOV_MAX-name.patch
+0013-aros-convert-a-thread-ident-back-before-calling-pthr.patch
+0014-aros-sockets-and-select-with-one-bsdsocket-base-per-.patch
+0015-aros-base-the-C-recursion-guard-on-the-task-s-real-s.patch
+0016-aros-ask-the-startup-code-for-a-16-MB-stack.patch

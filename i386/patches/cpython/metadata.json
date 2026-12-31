@@ -1,0 +1,20 @@
+{
+  "id": "cpython-3.14.7-i386-abiv0",
+  "upstream": "https://github.com/python/cpython",
+  "base": "823f0323ee6ec1402088b73bce1a38473cac36dc",
+  "base_archive": {
+    "name": "Python-3.14.7.tar.xz",
+    "sha256": "3b48dac8fb59f62eaa67ac83c1eb12bda1b7a08406dd286e252c11a66be27f81"
+  },
+  "status": "local-only",
+  "v1_applicability": "No. i386 ABIv0 only.",
+  "checked_upstream": "ead82c07db1f111d613926ed1b6667411d768125",
+  "checked_date": "2026-12-31",
+  "validation": {
+    "reconstruction": "2026-12-31: all 25 patches apply in order to the 3.14.7 source archive without fuzz, offsets or rejects.",
+    "tests": "Release v0.1.0-i386 on ABIv0 20250313-1: Lib/test, 467 modules, 219 pass, i386/package/ACCEPTANCE.txt.",
+    "cpython_3_14_9": "23 of 25 apply to v3.14.9; 0009 (Include/pymacro.h) and 0025 (Python/thread_pthread.h) conflict. Not built."
+  },
+  "shared_patches": "0001-0023 are byte-identical to patches/cpython.",
+  "next_action": "No further i386 work is planned. Keep the series as the source of the released build."
+}
