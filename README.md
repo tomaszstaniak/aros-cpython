@@ -1,11 +1,16 @@
-# CPython for AROS x86_64
+# CPython for AROS
 
-There are two builds of CPython 3.14.7 here, and each AROS needs its own:
+Choose the CPython 3.14.7 preview that matches your system's architecture and ABI. The two x86_64 builds require different system libraries.
 
-- **Mainline AROS (ABIv1)**, the system of the nightly builds: release
-  `v3.14.7-r3`, built from [mainline/](mainline/README.md). Sockets and TLS
-  work in every thread. Limits: [mainline/package/README.txt](mainline/package/README.txt).
-- **ABIv11 distributions**: release `v0.1.1`. The rest of this page is about it.
+| AROS target | Download | Installation | Test results |
+|---|---|---|---|
+| x86_64 ABIv1 (mainline) | [r3](https://github.com/tomaszstaniak/aros-cpython/releases/tag/v3.14.7-r3) | [Requirements and setup](mainline/package/README.txt) | [r3](mainline/package/ACCEPTANCE.txt) |
+| x86_64 ABIv11 | [0.1.1](https://github.com/tomaszstaniak/aros-cpython/releases/tag/v0.1.1) | [Requirements and setup](package/README.txt) | [0.1.1 and earlier checks](package/ACCEPTANCE.txt) |
+| i386 ABIv0 | [0.1.0](https://github.com/tomaszstaniak/aros-cpython/releases/tag/v0.1.0-i386) | [Requirements and setup](i386/package/README.txt) | [0.1.0](i386/package/ACCEPTANCE.txt) |
+
+Mainline r3 requires a nightly from 2026-11-24 or later and AROSTCP running before startup. A worker thread can open its own connections. On ABIv11 and i386 ABIv0, sockets are limited to the main thread.
+
+See the [mainline build guide](mainline/README.md), [ABIv11 build guide](docs/building.md) or [i386 container build instructions](i386/build-i386.sh). The remaining sections cover x86_64 ABIv11.
 
 ## ABIv11
 
